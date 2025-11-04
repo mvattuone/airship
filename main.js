@@ -1,7 +1,7 @@
 import { clamp, degToRad, wrap } from "./helpers/index.js";
 import {
-  addControlListeners,
-} from "./helpers/addControlListeners.js";
+  addControlListeners, removeControlListeners,
+} from "./helpers/controlListeners.js";
 import {
   updateAirship,
   updateAirshipShadow,
@@ -39,7 +39,7 @@ import {
 } from "./constants.js";
 import { getPressedKeys } from "./state/pressedKeys.js";
 import { togglePause } from "./helpers/togglePause.js";
-import { startDemoScheduler, toggleDemoScheduler } from "./helpers/toggleDemoScheduler.js";
+import { startDemoScheduler, toggleDemoScheduler, setDemoButtonResolver } from "./helpers/toggleDemoScheduler.js";
 import { resetFpsMeter, updateFpsMeter } from "./helpers/toggleDebugMode.js";
 import { getDemoRunning } from "./state/demoRunning.js";
 import {
@@ -67,16 +67,141 @@ let minimapElement = null;
 let controlsModalVisible = false;
 let controlsToggleButton = null;
 let controlsModalElement = null;
-let globalListenersAttached = false;
+let pauseButtonElement = null;
+let demoButtonElement = null;
+let listenersAttached = false;
+let listenerOwnerInstanceId = null;
+let loopOwnerInstanceId = null;
+
+const DEFAULT_ROOT_SELECTOR = "#app";
+const PROJECT_KEY = "airship";
+const PROJECT_CONTAINER_SELECTOR = `[data-project-id][data-project-key="${PROJECT_KEY}"]`;
+let slideRootElement = null;
+let slideInstanceCounter = 0;
+let activeSlideInstanceId = null;
+
+const resetScopedRefs = () => {
+  minimapButton = null;
+  minimapElement = null;
+  controlsToggleButton = null;
+  controlsModalElement = null;
+  pauseButtonElement = null;
+  demoButtonElement = null;
+};
+
+const resolveRootCandidate = (candidate, label) => {
+  if (!candidate) {
+    return null;
+  }
+
+  if (candidate instanceof Element) {
+    if (candidate.matches(DEFAULT_ROOT_SELECTOR)) {
+      return candidate;
+    }
+    if (typeof candidate.querySelector === "function") {
+      const descendant = candidate.querySelector(DEFAULT_ROOT_SELECTOR);
+      if (descendant) {
+        return descendant;
+      }
+    }
+    return null;
+  }
+
+  if (typeof candidate === "string") {
+    const match = document.querySelector(candidate);
+    if (match) {
+      return match;
+    }
+  }
+
+  return null;
+};
+
+const findLatestProjectRoot = () => {
+  const containers = document.querySelectorAll(PROJECT_CONTAINER_SELECTOR);
+  if (!containers.length) {
+    return null;
+  }
+
+  for (let index = containers.length - 1; index >= 0; index -= 1) {
+    const container = containers[index];
+    const scopedRoot = resolveRootCandidate(container);
+    if (scopedRoot && document.contains(scopedRoot)) {
+      return scopedRoot;
+    }
+  }
+
+  return null;
+};
+
+const ensureSlideRoot = (root, scopeRoot) => {
+  const explicitRoot =
+    resolveRootCandidate(scopeRoot, "scopeRoot") ||
+    resolveRootCandidate(root, "root");
+  const fallbackRoot =
+    explicitRoot ||
+    (slideRootElement && document.contains(slideRootElement) ? slideRootElement : null) ||
+    findLatestProjectRoot() ||
+    resolveRootCandidate(DEFAULT_ROOT_SELECTOR, "defaultRoot");
+
+  if (!fallbackRoot || !document.contains(fallbackRoot)) {
+    slideRootElement = null;
+    activeSlideInstanceId = null;
+    resetScopedRefs();
+    return;
+  }
+
+  if (slideRootElement === fallbackRoot && activeSlideInstanceId) {
+    return;
+  }
+
+  slideRootElement = fallbackRoot;
+  if (!slideRootElement.dataset.slideInstance) {
+    slideInstanceCounter += 1;
+    slideRootElement.dataset.slideInstance = `airship-slide-${slideInstanceCounter}`;
+  }
+  activeSlideInstanceId = slideRootElement.dataset.slideInstance;
+  resetScopedRefs();
+};
+
+const getScopedRoot = () => {
+  if (!slideRootElement || !document.contains(slideRootElement)) {
+    ensureSlideRoot();
+  }
+  return slideRootElement;
+};
+
+const scopedQuery = (selector) => {
+  const root = getScopedRoot();
+  return root ? root.querySelector(selector) : null;
+};
+
+
+const belongsToActiveSlide = (element) => {
+  if (!element || !activeSlideInstanceId) {
+    return false;
+  }
+
+  const owner = element.closest("[data-slide-instance]");
+  if (!owner) {
+    return false;
+  }
+
+  return owner.dataset.slideInstance === activeSlideInstanceId;
+};
 
 const preventButtonFocus = (event) => event.preventDefault();
 
+export const setSlideRoot = (root, { scopeRoot } = {}) => {
+  ensureSlideRoot(root, scopeRoot);
+};
+
 function ensureMiniMapRefs() {
-  if (!minimapButton) {
-    minimapButton = document.querySelector("#map");
+  if (!belongsToActiveSlide(minimapButton)) {
+    minimapButton = scopedQuery("#map");
   }
-  if (!minimapElement) {
-    minimapElement = document.querySelector(".minimap");
+  if (!belongsToActiveSlide(minimapElement)) {
+    minimapElement = scopedQuery(".minimap");
   }
 }
 
@@ -100,13 +225,28 @@ function toggleMiniMap() {
 }
 
 function ensureControlsModalRefs() {
-  if (!controlsToggleButton) {
-    controlsToggleButton = document.querySelector("#controls-toggle");
+  if (!belongsToActiveSlide(controlsToggleButton)) {
+    controlsToggleButton = scopedQuery("#controls-toggle");
   }
 
-  if (!controlsModalElement) {
-    controlsModalElement = document.querySelector(".controls-modal");
+  if (!belongsToActiveSlide(controlsModalElement)) {
+    controlsModalElement = scopedQuery(".controls-modal");
   }
+}
+
+function ensureActionButtonRefs() {
+  if (!belongsToActiveSlide(pauseButtonElement)) {
+    pauseButtonElement = scopedQuery("#pause");
+  }
+  if (!belongsToActiveSlide(demoButtonElement)) {
+    demoButtonElement = scopedQuery("#demo");
+  }
+  setDemoButtonResolver(() => {
+    if (!belongsToActiveSlide(demoButtonElement)) {
+      demoButtonElement = scopedQuery("#demo");
+    }
+    return demoButtonElement;
+  });
 }
 
 function setControlsModalVisibility(visible) {
@@ -293,58 +433,132 @@ function handleVisibilityChange() {
   scheduleNextFrame();
 }
 
-
-export function startMeUp() {
-  const pauseButton = document.querySelector("#pause");
-  const demoButton = document.querySelector("#demo");
-  minimapButton = document.querySelector("#map");
-  minimapElement = document.querySelector(".minimap");
-  controlsToggleButton = document.querySelector("#controls-toggle");
-  controlsModalElement = document.querySelector(".controls-modal");
-
-  if (!globalListenersAttached) {
-    addControlListeners();
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    globalListenersAttached = true;
+export function addEventListeners() {
+  if (listenersAttached) {
+    return;
   }
 
-  if (pauseButton) {
-    pauseButton.removeEventListener("mousedown", preventButtonFocus);
-    pauseButton.removeEventListener("click", togglePause);
-    pauseButton.addEventListener("mousedown", preventButtonFocus);
-    pauseButton.addEventListener("click", togglePause);
+  if (!slideRootElement || !document.contains(slideRootElement)) {
+    ensureSlideRoot();
   }
 
-  if (demoButton) {
-    demoButton.removeEventListener("mousedown", preventButtonFocus);
-    demoButton.removeEventListener("click", toggleDemoScheduler);
-    demoButton.addEventListener("mousedown", preventButtonFocus);
-    demoButton.addEventListener("click", toggleDemoScheduler);
+  ensureActionButtonRefs();
+  ensureMiniMapRefs();
+  ensureControlsModalRefs();
+  addControlListeners();
+  document.addEventListener("visibilitychange", handleVisibilityChange);
+  if (pauseButtonElement) {
+    pauseButtonElement.addEventListener("mousedown", preventButtonFocus);
+    pauseButtonElement.addEventListener("click", togglePause);
   }
-
+  if (demoButtonElement) {
+    demoButtonElement.addEventListener("mousedown", preventButtonFocus);
+    demoButtonElement.addEventListener("click", toggleDemoScheduler);
+  }
   if (minimapButton) {
-    minimapButton.removeEventListener("mousedown", preventButtonFocus);
-    minimapButton.removeEventListener("click", toggleMiniMap);
     minimapButton.addEventListener("mousedown", preventButtonFocus);
     minimapButton.addEventListener("click", toggleMiniMap);
   }
-
   if (controlsToggleButton) {
-    controlsToggleButton.removeEventListener("mousedown", preventButtonFocus);
-    controlsToggleButton.removeEventListener("click", toggleControlsModal);
     controlsToggleButton.addEventListener("mousedown", preventButtonFocus);
     controlsToggleButton.addEventListener("click", toggleControlsModal);
   }
+  listenersAttached = true;
+  listenerOwnerInstanceId = activeSlideInstanceId;
+}
+
+const getInstanceIdFromRoot = (root) => {
+  if (!root) {
+    return null;
+  }
+
+  if (root instanceof Element) {
+    if (root.dataset?.slideInstance) {
+      return root.dataset.slideInstance;
+    }
+    const descendant = root.querySelector("[data-slide-instance]");
+    return descendant?.dataset?.slideInstance ?? null;
+  }
+
+  if (typeof root === "string") {
+    const element = document.querySelector(root);
+    return element?.dataset?.slideInstance ?? null;
+  }
+
+  return null;
+};
+
+export function removeEventListeners({ root, force = false } = {}) {
+  if (!listenersAttached) {
+    pauseButtonElement = null;
+    demoButtonElement = null;
+    return;
+  }
+
+  const targetInstanceId =
+    getInstanceIdFromRoot(root) ?? listenerOwnerInstanceId ?? activeSlideInstanceId;
+
+  if (!force && listenerOwnerInstanceId && targetInstanceId && targetInstanceId !== listenerOwnerInstanceId) {
+    return;
+  }
+
+  removeControlListeners();
+  document.removeEventListener("visibilitychange", handleVisibilityChange);
+  if (pauseButtonElement) {
+    pauseButtonElement.removeEventListener("mousedown", preventButtonFocus);
+    pauseButtonElement.removeEventListener("click", togglePause);
+    logListenerTarget("detach", pauseButtonElement, "#pause");
+  }
+  if (demoButtonElement) {
+    demoButtonElement.removeEventListener("mousedown", preventButtonFocus);
+    demoButtonElement.removeEventListener("click", toggleDemoScheduler);
+    logListenerTarget("detach", demoButtonElement, "#demo");
+  }
+  if (minimapButton) {
+    minimapButton.removeEventListener("mousedown", preventButtonFocus);
+    minimapButton.removeEventListener("click", toggleMiniMap);
+    logListenerTarget("detach", minimapButton, "#map");
+  }
+  if (controlsToggleButton) {
+    controlsToggleButton.removeEventListener("mousedown", preventButtonFocus);
+    controlsToggleButton.removeEventListener("click", toggleControlsModal);
+    logListenerTarget("detach", controlsToggleButton, "#controls-toggle");
+  }
+  pauseButtonElement = null;
+  demoButtonElement = null;
+  listenersAttached = false;
+  listenerOwnerInstanceId = null;
+}
+
+
+export function startMeUp({ root, scopeRoot } = {}) {
+  ensureSlideRoot(root, scopeRoot);
+  ensureActionButtonRefs();
+  ensureMiniMapRefs();
+  ensureControlsModalRefs();
 
   setMiniMapVisibility(false);
   setControlsModalVisibility(false);
 
-  if (getDemoRunning) { startDemoScheduler() }
+  if (getDemoRunning()) { startDemoScheduler() }
 
   startLoop();
 }
 
-startMeUp();
+const autoRoot = (() => {
+  const root = document.querySelector(DEFAULT_ROOT_SELECTOR);
+  if (!root) {
+    return null;
+  }
+  if (root.closest(PROJECT_CONTAINER_SELECTOR)) {
+    return null;
+  }
+  return root;
+})();
+if (autoRoot) {
+  startMeUp({ root: autoRoot });
+  addEventListeners();
+}
 
 export function startLoop() {
   if (pausedByLoopControl) {
@@ -353,10 +567,14 @@ export function startLoop() {
   }
 
   if (loopActive) {
+    if (activeSlideInstanceId) {
+      loopOwnerInstanceId = activeSlideInstanceId;
+    }
     return;
   }
 
   loopActive = true;
+  loopOwnerInstanceId = activeSlideInstanceId;
   cancelPendingAnimationFrame();
   clearScheduledFrameTimeout();
   accumulator = 0;
@@ -365,7 +583,19 @@ export function startLoop() {
   setAnimationFrameId(frameId);
 }
 
-export function stopLoop() {
+export function stopLoop({ root, force = false } = {}) {
+  const targetInstanceId =
+    getInstanceIdFromRoot(root) ?? activeSlideInstanceId ?? loopOwnerInstanceId;
+
+  if (
+    !force &&
+    loopOwnerInstanceId &&
+    targetInstanceId &&
+    targetInstanceId !== loopOwnerInstanceId
+  ) {
+    return;
+  }
+
   const wasActive = loopActive;
   loopActive = false;
   clearScheduledFrameTimeout();
@@ -382,4 +612,5 @@ export function stopLoop() {
     accumulator = 0;
     lastFrameTime = null;
   }
+  loopOwnerInstanceId = null;
 }

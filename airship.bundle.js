@@ -87,6 +87,13 @@ var init_demoRunning = __esm({
 });
 
 // helpers/toggleDemoScheduler.js
+function setDemoButtonResolver(resolver) {
+  if (typeof resolver === "function") {
+    resolveDemoButton = resolver;
+  } else {
+    resolveDemoButton = () => document.querySelector("#demo");
+  }
+}
 function press(keys) {
   const newPressedKeys = {};
   keys.forEach((key) => {
@@ -132,7 +139,7 @@ async function runOnePattern() {
 }
 function stopDemoScheduler() {
   setDemoRunning(false);
-  const demoButton = document.querySelector("#demo");
+  const demoButton = getDemoButton();
   if (demoButton) {
     demoButton.classList.remove("active");
   }
@@ -141,26 +148,35 @@ function stopDemoScheduler() {
 async function startDemoScheduler() {
   setDemoRunning(true);
   releaseAll();
-  const demoButton = document.querySelector("#demo");
+  const demoButton = getDemoButton();
   if (demoButton) {
     demoButton.classList.add("active");
   }
   while (getDemoRunning()) await runOnePattern();
 }
 function toggleDemoScheduler() {
-  const demoButton = document.querySelector("#demo");
+  const demoButton = getDemoButton();
   getDemoRunning() ? stopDemoScheduler() : startDemoScheduler();
   if (demoButton) {
     demoButton.setAttribute("aria-label", getDemoRunning() ? "Stop Demo" : "Start Demo");
   }
 }
-var sleep, randInt, PATTERNS, SLEEP_CHANCE;
+var sleep, randInt, resolveDemoButton, getDemoButton, PATTERNS, SLEEP_CHANCE;
 var init_toggleDemoScheduler = __esm({
   "helpers/toggleDemoScheduler.js"() {
     init_pressedKeys();
     init_demoRunning();
     sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+    resolveDemoButton = () => document.querySelector("#demo");
+    getDemoButton = () => {
+      const resolved = resolveDemoButton && resolveDemoButton();
+      if (resolved && document.contains(resolved)) {
+        return resolved;
+      }
+      const fallback = document.querySelector("#demo");
+      return fallback && document.contains(fallback) ? fallback : null;
+    };
     PATTERNS = {
       STRAIGHT: { keys: ["Space"], hold: [800, 2e3] },
       STRAIGHT_UP: { keys: ["Space", "ArrowDown"], hold: [800, 2e3] },
@@ -286,7 +302,7 @@ var init_paused = __esm({
   }
 });
 
-// helpers/addControlListeners.js
+// helpers/controlListeners.js
 function keydownHandler(e) {
   if ((e.ctrlKey || e.metaKey) && e.code === "KeyD" && !e.repeat) {
     e.preventDefault();
@@ -313,91 +329,100 @@ function addControlListeners() {
   if (!hasTouchSupport) {
     return;
   }
-  let joystickActive = false;
-  let originX = 0;
-  let originY = 0;
-  const TOUCH_DRIFT_THRESHOLD = 30;
-  const updateFromTouch = (deltaX, deltaY) => {
-    setPressedKeys((prev) => ({
-      ...prev,
-      Space: true,
-      ArrowLeft: deltaX < -TOUCH_DRIFT_THRESHOLD,
-      ArrowRight: deltaX > TOUCH_DRIFT_THRESHOLD,
-      ArrowUp: deltaY < -TOUCH_DRIFT_THRESHOLD,
-      ArrowDown: deltaY > TOUCH_DRIFT_THRESHOLD
-    }));
-  };
-  const beginTouch = (x, y) => {
-    joystickActive = true;
-    originX = x;
-    originY = y;
-    updateFromTouch(0, 0);
-  };
-  const moveTouch = (x, y) => {
-    if (!joystickActive) {
-      return;
-    }
-    const deltaX = x - originX;
-    const deltaY = y - originY;
-    updateFromTouch(deltaX, deltaY);
-  };
-  const endTouch = () => {
-    if (!joystickActive) {
-      return;
-    }
-    joystickActive = false;
-    setPressedKeys((prev) => ({
-      ...prev,
-      Space: false,
-      ArrowLeft: false,
-      ArrowRight: false,
-      ArrowUp: false,
-      ArrowDown: false
-    }));
-  };
-  const handleTouchStart = (event) => {
-    if (joystickActive) {
-      return;
-    }
-    const touch = event.changedTouches && event.changedTouches[0];
-    if (!touch) {
-      return;
-    }
-    if (event.target && event.target.closest && event.target.closest("button, a")) {
-      return;
-    }
-    beginTouch(touch.clientX, touch.clientY);
-    event.preventDefault();
-  };
-  const handleTouchMove = (event) => {
-    if (!joystickActive) {
-      return;
-    }
-    const touch = event.changedTouches && event.changedTouches[0];
-    if (!touch) {
-      return;
-    }
-    moveTouch(touch.clientX, touch.clientY);
-    event.preventDefault();
-  };
-  const handleTouchEnd = (event) => {
-    if (!joystickActive) {
-      return;
-    }
-    endTouch();
-    event.preventDefault();
-  };
   window.addEventListener("touchstart", handleTouchStart, { passive: false });
   window.addEventListener("touchmove", handleTouchMove, { passive: false });
   window.addEventListener("touchend", handleTouchEnd, { passive: false });
   window.addEventListener("touchcancel", handleTouchEnd, { passive: false });
 }
-var init_addControlListeners = __esm({
-  "helpers/addControlListeners.js"() {
+function removeControlListeners() {
+  window.removeEventListener("keydown", keydownHandler);
+  window.removeEventListener("keyup", keyupHandler);
+  window.removeEventListener("touchstart", handleTouchStart);
+  window.removeEventListener("touchmove", handleTouchMove);
+  window.removeEventListener("touchend", handleTouchEnd);
+  window.removeEventListener("touchcancel", handleTouchEnd);
+}
+var joystickActive, originX, originY, TOUCH_DRIFT_THRESHOLD, updateFromTouch, beginTouch, moveTouch, endTouch, handleTouchStart, handleTouchMove, handleTouchEnd;
+var init_controlListeners = __esm({
+  "helpers/controlListeners.js"() {
     init_pressedKeys();
     init_toggleDemoScheduler();
     init_toggleDebugMode();
     init_paused();
+    joystickActive = false;
+    originX = 0;
+    originY = 0;
+    TOUCH_DRIFT_THRESHOLD = 30;
+    updateFromTouch = (deltaX, deltaY) => {
+      setPressedKeys((prev) => ({
+        ...prev,
+        Space: true,
+        ArrowLeft: deltaX < -TOUCH_DRIFT_THRESHOLD,
+        ArrowRight: deltaX > TOUCH_DRIFT_THRESHOLD,
+        ArrowUp: deltaY < -TOUCH_DRIFT_THRESHOLD,
+        ArrowDown: deltaY > TOUCH_DRIFT_THRESHOLD
+      }));
+    };
+    beginTouch = (x, y) => {
+      joystickActive = true;
+      originX = x;
+      originY = y;
+      updateFromTouch(0, 0);
+    };
+    moveTouch = (x, y) => {
+      if (!joystickActive) {
+        return;
+      }
+      const deltaX = x - originX;
+      const deltaY = y - originY;
+      updateFromTouch(deltaX, deltaY);
+    };
+    endTouch = () => {
+      if (!joystickActive) {
+        return;
+      }
+      joystickActive = false;
+      setPressedKeys((prev) => ({
+        ...prev,
+        Space: false,
+        ArrowLeft: false,
+        ArrowRight: false,
+        ArrowUp: false,
+        ArrowDown: false
+      }));
+    };
+    handleTouchStart = (event) => {
+      if (joystickActive) {
+        return;
+      }
+      const touch = event.changedTouches && event.changedTouches[0];
+      if (!touch) {
+        return;
+      }
+      if (event.target && event.target.closest && event.target.closest("button, a")) {
+        return;
+      }
+      beginTouch(touch.clientX, touch.clientY);
+      event.preventDefault();
+    };
+    handleTouchMove = (event) => {
+      if (!joystickActive) {
+        return;
+      }
+      const touch = event.changedTouches && event.changedTouches[0];
+      if (!touch) {
+        return;
+      }
+      moveTouch(touch.clientX, touch.clientY);
+      event.preventDefault();
+    };
+    handleTouchEnd = (event) => {
+      if (!joystickActive) {
+        return;
+      }
+      endTouch();
+      event.preventDefault();
+    };
   }
 });
 
@@ -501,7 +526,7 @@ var init_helpers = __esm({
     init_degToRad();
     init_toggleDemoScheduler();
     init_getFrameOffset();
-    init_addControlListeners();
+    init_controlListeners();
     init_lerp();
     init_togglePause();
     init_wrap();
@@ -886,16 +911,19 @@ var init_animationFrame = __esm({
 // main.js
 var main_exports = {};
 __export(main_exports, {
+  addEventListeners: () => addEventListeners,
+  removeEventListeners: () => removeEventListeners,
+  setSlideRoot: () => setSlideRoot,
   startLoop: () => startLoop,
   startMeUp: () => startMeUp,
   stopLoop: () => stopLoop
 });
 function ensureMiniMapRefs() {
-  if (!minimapButton) {
-    minimapButton = document.querySelector("#map");
+  if (!belongsToActiveSlide(minimapButton)) {
+    minimapButton = scopedQuery("#map");
   }
-  if (!minimapElement2) {
-    minimapElement2 = document.querySelector(".minimap");
+  if (!belongsToActiveSlide(minimapElement2)) {
+    minimapElement2 = scopedQuery(".minimap");
   }
 }
 function setMiniMapVisibility(visible) {
@@ -914,12 +942,26 @@ function toggleMiniMap() {
   setMiniMapVisibility(!minimapVisible);
 }
 function ensureControlsModalRefs() {
-  if (!controlsToggleButton) {
-    controlsToggleButton = document.querySelector("#controls-toggle");
+  if (!belongsToActiveSlide(controlsToggleButton)) {
+    controlsToggleButton = scopedQuery("#controls-toggle");
   }
-  if (!controlsModalElement) {
-    controlsModalElement = document.querySelector(".controls-modal");
+  if (!belongsToActiveSlide(controlsModalElement)) {
+    controlsModalElement = scopedQuery(".controls-modal");
   }
+}
+function ensureActionButtonRefs() {
+  if (!belongsToActiveSlide(pauseButtonElement)) {
+    pauseButtonElement = scopedQuery("#pause");
+  }
+  if (!belongsToActiveSlide(demoButtonElement)) {
+    demoButtonElement = scopedQuery("#demo");
+  }
+  setDemoButtonResolver(() => {
+    if (!belongsToActiveSlide(demoButtonElement)) {
+      demoButtonElement = scopedQuery("#demo");
+    }
+    return demoButtonElement;
+  });
 }
 function setControlsModalVisibility(visible) {
   ensureControlsModalRefs();
@@ -1072,45 +1114,82 @@ function handleVisibilityChange() {
   lastFrameTime2 = null;
   scheduleNextFrame();
 }
-function startMeUp() {
-  const pauseButton = document.querySelector("#pause");
-  const demoButton = document.querySelector("#demo");
-  minimapButton = document.querySelector("#map");
-  minimapElement2 = document.querySelector(".minimap");
-  controlsToggleButton = document.querySelector("#controls-toggle");
-  controlsModalElement = document.querySelector(".controls-modal");
-  if (!globalListenersAttached) {
-    addControlListeners();
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    globalListenersAttached = true;
+function addEventListeners() {
+  if (listenersAttached) {
+    return;
   }
-  if (pauseButton) {
-    pauseButton.removeEventListener("mousedown", preventButtonFocus);
-    pauseButton.removeEventListener("click", togglePause);
-    pauseButton.addEventListener("mousedown", preventButtonFocus);
-    pauseButton.addEventListener("click", togglePause);
+  if (!slideRootElement || !document.contains(slideRootElement)) {
+    ensureSlideRoot();
   }
-  if (demoButton) {
-    demoButton.removeEventListener("mousedown", preventButtonFocus);
-    demoButton.removeEventListener("click", toggleDemoScheduler);
-    demoButton.addEventListener("mousedown", preventButtonFocus);
-    demoButton.addEventListener("click", toggleDemoScheduler);
+  ensureActionButtonRefs();
+  ensureMiniMapRefs();
+  ensureControlsModalRefs();
+  addControlListeners();
+  document.addEventListener("visibilitychange", handleVisibilityChange);
+  if (pauseButtonElement) {
+    pauseButtonElement.addEventListener("mousedown", preventButtonFocus);
+    pauseButtonElement.addEventListener("click", togglePause);
+  }
+  if (demoButtonElement) {
+    demoButtonElement.addEventListener("mousedown", preventButtonFocus);
+    demoButtonElement.addEventListener("click", toggleDemoScheduler);
   }
   if (minimapButton) {
-    minimapButton.removeEventListener("mousedown", preventButtonFocus);
-    minimapButton.removeEventListener("click", toggleMiniMap);
     minimapButton.addEventListener("mousedown", preventButtonFocus);
     minimapButton.addEventListener("click", toggleMiniMap);
   }
   if (controlsToggleButton) {
-    controlsToggleButton.removeEventListener("mousedown", preventButtonFocus);
-    controlsToggleButton.removeEventListener("click", toggleControlsModal);
     controlsToggleButton.addEventListener("mousedown", preventButtonFocus);
     controlsToggleButton.addEventListener("click", toggleControlsModal);
   }
+  listenersAttached = true;
+  listenerOwnerInstanceId = activeSlideInstanceId;
+}
+function removeEventListeners({ root, force = false } = {}) {
+  if (!listenersAttached) {
+    pauseButtonElement = null;
+    demoButtonElement = null;
+    return;
+  }
+  const targetInstanceId = getInstanceIdFromRoot(root) ?? listenerOwnerInstanceId ?? activeSlideInstanceId;
+  if (!force && listenerOwnerInstanceId && targetInstanceId && targetInstanceId !== listenerOwnerInstanceId) {
+    return;
+  }
+  removeControlListeners();
+  document.removeEventListener("visibilitychange", handleVisibilityChange);
+  if (pauseButtonElement) {
+    pauseButtonElement.removeEventListener("mousedown", preventButtonFocus);
+    pauseButtonElement.removeEventListener("click", togglePause);
+    logListenerTarget("detach", pauseButtonElement, "#pause");
+  }
+  if (demoButtonElement) {
+    demoButtonElement.removeEventListener("mousedown", preventButtonFocus);
+    demoButtonElement.removeEventListener("click", toggleDemoScheduler);
+    logListenerTarget("detach", demoButtonElement, "#demo");
+  }
+  if (minimapButton) {
+    minimapButton.removeEventListener("mousedown", preventButtonFocus);
+    minimapButton.removeEventListener("click", toggleMiniMap);
+    logListenerTarget("detach", minimapButton, "#map");
+  }
+  if (controlsToggleButton) {
+    controlsToggleButton.removeEventListener("mousedown", preventButtonFocus);
+    controlsToggleButton.removeEventListener("click", toggleControlsModal);
+    logListenerTarget("detach", controlsToggleButton, "#controls-toggle");
+  }
+  pauseButtonElement = null;
+  demoButtonElement = null;
+  listenersAttached = false;
+  listenerOwnerInstanceId = null;
+}
+function startMeUp({ root, scopeRoot } = {}) {
+  ensureSlideRoot(root, scopeRoot);
+  ensureActionButtonRefs();
+  ensureMiniMapRefs();
+  ensureControlsModalRefs();
   setMiniMapVisibility(false);
   setControlsModalVisibility(false);
-  if (getDemoRunning) {
+  if (getDemoRunning()) {
     startDemoScheduler();
   }
   startLoop();
@@ -1121,9 +1200,13 @@ function startLoop() {
     pausedByLoopControl = false;
   }
   if (loopActive) {
+    if (activeSlideInstanceId) {
+      loopOwnerInstanceId = activeSlideInstanceId;
+    }
     return;
   }
   loopActive = true;
+  loopOwnerInstanceId = activeSlideInstanceId;
   cancelPendingAnimationFrame();
   clearScheduledFrameTimeout();
   accumulator = 0;
@@ -1131,7 +1214,11 @@ function startLoop() {
   const frameId = requestAnimationFrame(loop);
   setAnimationFrameId(frameId);
 }
-function stopLoop() {
+function stopLoop({ root, force = false } = {}) {
+  const targetInstanceId = getInstanceIdFromRoot(root) ?? activeSlideInstanceId ?? loopOwnerInstanceId;
+  if (!force && loopOwnerInstanceId && targetInstanceId && targetInstanceId !== loopOwnerInstanceId) {
+    return;
+  }
   const wasActive = loopActive;
   loopActive = false;
   clearScheduledFrameTimeout();
@@ -1147,12 +1234,13 @@ function stopLoop() {
     accumulator = 0;
     lastFrameTime2 = null;
   }
+  loopOwnerInstanceId = null;
 }
-var lastFrameTime2, FRAME_DURATION_MS, FRAME_DURATION_SECONDS, accumulator, pausedBeforeVisibilityChange, loopActive, pausedByLoopControl, minimapVisible, minimapButton, minimapElement2, controlsModalVisible, controlsToggleButton, controlsModalElement, globalListenersAttached, preventButtonFocus;
+var lastFrameTime2, FRAME_DURATION_MS, FRAME_DURATION_SECONDS, accumulator, pausedBeforeVisibilityChange, loopActive, pausedByLoopControl, minimapVisible, minimapButton, minimapElement2, controlsModalVisible, controlsToggleButton, controlsModalElement, pauseButtonElement, demoButtonElement, listenersAttached, listenerOwnerInstanceId, loopOwnerInstanceId, DEFAULT_ROOT_SELECTOR, PROJECT_KEY, PROJECT_CONTAINER_SELECTOR, slideRootElement, slideInstanceCounter, activeSlideInstanceId, resetScopedRefs, resolveRootCandidate, findLatestProjectRoot, ensureSlideRoot, getScopedRoot, scopedQuery, belongsToActiveSlide, preventButtonFocus, setSlideRoot, getInstanceIdFromRoot, autoRoot;
 var init_main = __esm({
   "main.js"() {
     init_helpers();
-    init_addControlListeners();
+    init_controlListeners();
     init_updaters();
     init_position();
     init_paused();
@@ -1185,9 +1273,138 @@ var init_main = __esm({
     controlsModalVisible = false;
     controlsToggleButton = null;
     controlsModalElement = null;
-    globalListenersAttached = false;
+    pauseButtonElement = null;
+    demoButtonElement = null;
+    listenersAttached = false;
+    listenerOwnerInstanceId = null;
+    loopOwnerInstanceId = null;
+    DEFAULT_ROOT_SELECTOR = "#app";
+    PROJECT_KEY = "airship";
+    PROJECT_CONTAINER_SELECTOR = `[data-project-id][data-project-key="${PROJECT_KEY}"]`;
+    slideRootElement = null;
+    slideInstanceCounter = 0;
+    activeSlideInstanceId = null;
+    resetScopedRefs = () => {
+      minimapButton = null;
+      minimapElement2 = null;
+      controlsToggleButton = null;
+      controlsModalElement = null;
+      pauseButtonElement = null;
+      demoButtonElement = null;
+    };
+    resolveRootCandidate = (candidate, label) => {
+      if (!candidate) {
+        return null;
+      }
+      if (candidate instanceof Element) {
+        if (candidate.matches(DEFAULT_ROOT_SELECTOR)) {
+          return candidate;
+        }
+        if (typeof candidate.querySelector === "function") {
+          const descendant = candidate.querySelector(DEFAULT_ROOT_SELECTOR);
+          if (descendant) {
+            return descendant;
+          }
+        }
+        return null;
+      }
+      if (typeof candidate === "string") {
+        const match = document.querySelector(candidate);
+        if (match) {
+          return match;
+        }
+      }
+      return null;
+    };
+    findLatestProjectRoot = () => {
+      const containers = document.querySelectorAll(PROJECT_CONTAINER_SELECTOR);
+      if (!containers.length) {
+        return null;
+      }
+      for (let index = containers.length - 1; index >= 0; index -= 1) {
+        const container = containers[index];
+        const scopedRoot = resolveRootCandidate(container);
+        if (scopedRoot && document.contains(scopedRoot)) {
+          return scopedRoot;
+        }
+      }
+      return null;
+    };
+    ensureSlideRoot = (root, scopeRoot) => {
+      const explicitRoot = resolveRootCandidate(scopeRoot, "scopeRoot") || resolveRootCandidate(root, "root");
+      const fallbackRoot = explicitRoot || (slideRootElement && document.contains(slideRootElement) ? slideRootElement : null) || findLatestProjectRoot() || resolveRootCandidate(DEFAULT_ROOT_SELECTOR, "defaultRoot");
+      if (!fallbackRoot || !document.contains(fallbackRoot)) {
+        slideRootElement = null;
+        activeSlideInstanceId = null;
+        resetScopedRefs();
+        return;
+      }
+      if (slideRootElement === fallbackRoot && activeSlideInstanceId) {
+        return;
+      }
+      slideRootElement = fallbackRoot;
+      if (!slideRootElement.dataset.slideInstance) {
+        slideInstanceCounter += 1;
+        slideRootElement.dataset.slideInstance = `airship-slide-${slideInstanceCounter}`;
+      }
+      activeSlideInstanceId = slideRootElement.dataset.slideInstance;
+      resetScopedRefs();
+    };
+    getScopedRoot = () => {
+      if (!slideRootElement || !document.contains(slideRootElement)) {
+        ensureSlideRoot();
+      }
+      return slideRootElement;
+    };
+    scopedQuery = (selector) => {
+      const root = getScopedRoot();
+      return root ? root.querySelector(selector) : null;
+    };
+    belongsToActiveSlide = (element) => {
+      if (!element || !activeSlideInstanceId) {
+        return false;
+      }
+      const owner = element.closest("[data-slide-instance]");
+      if (!owner) {
+        return false;
+      }
+      return owner.dataset.slideInstance === activeSlideInstanceId;
+    };
     preventButtonFocus = (event) => event.preventDefault();
-    startMeUp();
+    setSlideRoot = (root, { scopeRoot } = {}) => {
+      ensureSlideRoot(root, scopeRoot);
+    };
+    getInstanceIdFromRoot = (root) => {
+      if (!root) {
+        return null;
+      }
+      if (root instanceof Element) {
+        if (root.dataset?.slideInstance) {
+          return root.dataset.slideInstance;
+        }
+        const descendant = root.querySelector("[data-slide-instance]");
+        return descendant?.dataset?.slideInstance ?? null;
+      }
+      if (typeof root === "string") {
+        const element = document.querySelector(root);
+        return element?.dataset?.slideInstance ?? null;
+      }
+      return null;
+    };
+    autoRoot = (() => {
+      const root = document.querySelector(DEFAULT_ROOT_SELECTOR);
+      if (!root) {
+        return null;
+      }
+      if (root.closest(PROJECT_CONTAINER_SELECTOR)) {
+        return null;
+      }
+      return root;
+    })();
+    if (autoRoot) {
+      startMeUp({ root: autoRoot });
+      addEventListeners();
+    }
   }
 });
 
@@ -1319,6 +1536,7 @@ function makeAbsoluteUrl(path) {
 }
 
 // microfrontend.js
+init_main();
 var templateString = null;
 var cachedAppModule = null;
 var loadingAppModulePromise = null;
@@ -1352,15 +1570,16 @@ function getTemplateFragment(root) {
   return template.content.cloneNode(true);
 }
 async function unmount(root) {
-  const el = document.querySelector(root);
-  if (!el) {
+  const target = typeof root === "string" ? document.querySelector(root) : root instanceof Element ? root : null;
+  if (!target) {
     throw new Error("no root present to unmount!");
   }
   const appModule = await ensureApp();
   if (appModule && typeof appModule.stopLoop === "function") {
-    appModule.stopLoop();
+    appModule.stopLoop({ root: target });
   }
-  el.remove();
+  removeEventListeners({ root: target });
+  target.remove();
   return;
 }
 async function mount({ container, root } = {}) {
@@ -1381,10 +1600,19 @@ async function mount({ container, root } = {}) {
   container.replaceChildren(fragment);
   const appModule = await modulePromise;
   if (appModule) {
+    if (typeof appModule.removeEventListeners === "function") {
+      appModule.removeEventListeners();
+    }
+    const projectScopeRoot = container.closest("[data-project-id]") || container;
     if (typeof appModule.startMeUp === "function") {
-      appModule.startMeUp();
+      appModule.startMeUp({ root: rootEl, scopeRoot: projectScopeRoot });
+    } else if (typeof appModule.setSlideRoot === "function") {
+      appModule.setSlideRoot(rootEl, { scopeRoot: projectScopeRoot });
     } else if (typeof appModule.startLoop === "function") {
       appModule.startLoop();
+    }
+    if (typeof appModule.addEventListeners === "function") {
+      appModule.addEventListeners();
     }
   }
   return;

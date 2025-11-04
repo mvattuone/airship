@@ -5,6 +5,25 @@ import { getDemoRunning, setDemoRunning } from "../state/demoRunning.js";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 
+let resolveDemoButton = () => document.querySelector("#demo");
+
+const getDemoButton = () => {
+  const resolved = resolveDemoButton && resolveDemoButton();
+  if (resolved && document.contains(resolved)) {
+    return resolved;
+  }
+  const fallback = document.querySelector("#demo");
+  return fallback && document.contains(fallback) ? fallback : null;
+};
+
+export function setDemoButtonResolver(resolver) {
+  if (typeof resolver === "function") {
+    resolveDemoButton = resolver;
+  } else {
+    resolveDemoButton = () => document.querySelector("#demo");
+  }
+}
+
 function press(keys) {
   const newPressedKeys = {}
   keys.forEach(key => {
@@ -72,7 +91,7 @@ async function runOnePattern() {
 
 function stopDemoScheduler() {
   setDemoRunning(false);
-  const demoButton = document.querySelector("#demo");
+  const demoButton = getDemoButton();
   if (demoButton) {
     demoButton.classList.remove("active");
   }
@@ -82,7 +101,7 @@ function stopDemoScheduler() {
 export async function startDemoScheduler() {
   setDemoRunning(true);
   releaseAll();
-  const demoButton = document.querySelector("#demo");
+  const demoButton = getDemoButton();
   if (demoButton) {
     demoButton.classList.add("active");
   }
@@ -90,7 +109,7 @@ export async function startDemoScheduler() {
 }
 
 export function toggleDemoScheduler() {
-  const demoButton = document.querySelector("#demo");
+  const demoButton = getDemoButton();
   getDemoRunning() ? stopDemoScheduler() : startDemoScheduler();
   if (demoButton) {
     demoButton.setAttribute("aria-label", getDemoRunning() ? "Stop Demo" : "Start Demo");

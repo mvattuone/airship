@@ -2,6 +2,7 @@ import templateHtml from "./index.html";
 import styles from "./style.css";
 import { setPublicPath } from "./helpers/setPublicPath.js";
 import { makeAbsoluteUrl } from "./helpers/makeAbsoluteUrl.js";
+import { removeEventListeners } from "./main.js";
 
 let templateString = null;
 let cachedAppModule = null;
@@ -45,18 +46,24 @@ function getTemplateFragment(root) {
 }
 
 export async function unmount(root) {
-  const el = document.querySelector(root);
+  const target =
+    typeof root === "string"
+      ? document.querySelector(root)
+      : root instanceof Element
+        ? root
+        : null;
 
-  if (!el) {
+  if (!target) {
     throw new Error("no root present to unmount!");
   }
 
   const appModule = await ensureApp();
   if (appModule && typeof appModule.stopLoop === "function") {
-    appModule.stopLoop();
+    appModule.stopLoop({ root: target });
   }
 
-  el.remove();
+  removeEventListeners({ root: target });
+  target.remove();
 
   return;
 }
@@ -87,10 +94,23 @@ export async function mount({ container, root } = {}) {
 
   const appModule = await modulePromise;
   if (appModule) {
+    if (typeof appModule.removeEventListeners === "function") {
+      appModule.removeEventListeners();
+    }
+
+    const projectScopeRoot =
+      container.closest("[data-project-id]") || container;
+
     if (typeof appModule.startMeUp === "function") {
-      appModule.startMeUp();
+      appModule.startMeUp({ root: rootEl, scopeRoot: projectScopeRoot });
+    } else if (typeof appModule.setSlideRoot === "function") {
+      appModule.setSlideRoot(rootEl, { scopeRoot: projectScopeRoot });
     } else if (typeof appModule.startLoop === "function") {
       appModule.startLoop();
+    }
+
+    if (typeof appModule.addEventListeners === "function") {
+      appModule.addEventListeners();
     }
   }
 

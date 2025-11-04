@@ -507,22 +507,22 @@ export function removeEventListeners({ root, force = false } = {}) {
   if (pauseButtonElement) {
     pauseButtonElement.removeEventListener("mousedown", preventButtonFocus);
     pauseButtonElement.removeEventListener("click", togglePause);
-    logListenerTarget("detach", pauseButtonElement, "#pause");
+    
   }
   if (demoButtonElement) {
     demoButtonElement.removeEventListener("mousedown", preventButtonFocus);
     demoButtonElement.removeEventListener("click", toggleDemoScheduler);
-    logListenerTarget("detach", demoButtonElement, "#demo");
+    
   }
   if (minimapButton) {
     minimapButton.removeEventListener("mousedown", preventButtonFocus);
     minimapButton.removeEventListener("click", toggleMiniMap);
-    logListenerTarget("detach", minimapButton, "#map");
+    
   }
   if (controlsToggleButton) {
     controlsToggleButton.removeEventListener("mousedown", preventButtonFocus);
     controlsToggleButton.removeEventListener("click", toggleControlsModal);
-    logListenerTarget("detach", controlsToggleButton, "#controls-toggle");
+    
   }
   pauseButtonElement = null;
   demoButtonElement = null;

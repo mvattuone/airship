@@ -1423,15 +1423,15 @@ var index_default = `<!doctype html>
     <meta property="article:author" content="https://vattuo.net" />
     <meta property="article:published_time" content="2025-10-06T00:00:00Z" />
     <title>Vattuo.net</title>
-    <link rel="preload" as="image" href="/world.png" fetchpriority="high">
-    <link rel="preload" as="image" href="/water.png" fetchpriority="high">
-    <link rel="preload" as="image" href="/airship.png" fetchpriority="high">
-    <link rel="preload" as="image" href="/sky2.png" fetchpriority="high">
-    <link rel="preload" as="image" href="/clouds.png" fetchpriority="high">
+    <link rel="preload" as="image" href="./world.png" fetchpriority="high">
+    <link rel="preload" as="image" href="./water.png" fetchpriority="high">
+    <link rel="preload" as="image" href="./airship.png" fetchpriority="high">
+    <link rel="preload" as="image" href="./sky2.png" fetchpriority="high">
+    <link rel="preload" as="image" href="./clouds.png" fetchpriority="high">
     <link rel="stylesheet" href="./style.css" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png">
   </head>
 
   <body>

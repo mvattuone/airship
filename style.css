@@ -381,7 +381,16 @@
   left: 0;
   width: calc(var(--vw) + var(--skyWidthOverflow));
   height: var(--skyHeight);
-  background: url("./clouds.png"), url("./sky2.png");
+  background-image: url("./clouds.png"), url("./sky2.png");
+  background-image:
+    image-set(
+      url("./clouds.webp") type("image/webp"),
+      url("./clouds.png") type("image/png")
+    ),
+    image-set(
+      url("./sky2.webp") type("image/webp"),
+      url("./sky2.png") type("image/png")
+    );
   background-repeat: repeat, repeat;
   background-size:
     calc(var(--cloudImageWidth) / 2) calc(var(--cloudImageHeight) / 2),
@@ -454,6 +463,15 @@
   transform-origin: var( --worldOriginXCorrected) var(--worldOriginYCorrected) var(--clampedWorldOriginZ);
   background-color: #0a2740;
   background-image: url("./world.png"), url("./water.png");
+  background-image:
+    image-set(
+      url("./world.webp") type("image/webp"),
+      url("./world.png") type("image/png")
+    ),
+    image-set(
+      url("./water.webp") type("image/webp"),
+      url("./water.png") type("image/png")
+    );
   background-repeat: repeat, repeat;
   background-size:
     4096px 4096px,
@@ -472,6 +490,10 @@
 .airship {
   image-rendering: pixelated;
   background-image: url("./airship.png");
+  background-image: image-set(
+    url("./airship.webp") type("image/webp"),
+    url("./airship.png") type("image/png")
+  );
   background-repeat: no-repeat;
   width: 72px;
   height: 72px;
@@ -656,6 +678,10 @@
   z-index: 4;
   background-color: rgba(30, 52, 68, 0.55);
   background-image: url("./world.png");
+  background-image: image-set(
+    url("./world.webp") type("image/webp"),
+    url("./world.png") type("image/png")
+  );
   background-size: 100% 100%;
   image-rendering: pixelated;
   filter: saturate(0) contrast(1.18) brightness(0.8) blur(0.35px);
